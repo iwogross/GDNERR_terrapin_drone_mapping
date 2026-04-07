@@ -1,0 +1,25 @@
+# macOS specific
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+.Spotlight-V100
+.Trashes
+
+# R specific
+*.Rhistory
+*.RData
+*.Ruserdata
+.Rproj.user/
+.Rcheck/
+.Rapp.history
+
+# Data files
+*.csv
+*.csv2
+*.Rds
+*.Rda
+
+# Environments
+.Renviron
+httr-oauth
