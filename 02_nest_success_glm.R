@@ -1,20 +1,29 @@
 
 # Nest success GLM Visualization
 
-# --- Setup ---
+# Clear the environment
 rm(list = ls())
+
+# Set working directory
 setwd("/Users/iwo/Library/Mobile Documents/com~apple~CloudDocs/Desktop/NestSiteChoice_Manu/map_manu_code")
+
+# Load data
 load("gbnerr_mapping_analysis_2023_only.rdata")
+
+# Load packages
 library(emmeans)
 library(ggplot2)
 library(gridExtra)
 
-# --- Helper logging function ---
+# Helper logging function
 log_step <- function(msg) cat("\n=== ", msg, " ===\n", sep = "")
-# --- Data prep ---
+
+# Data prep
 cols2include <- c("nestID", "year", "clutchSize", "hatched", "avgEggDept", "chm_mean", "chm_stdev", "dtm_mean",
                   "marsh_mean", "aspect_mean", "slope_mean")
+
 dat <- subset(datum, depredated == "N" & year == "2023")[, cols2include]
+
 dat$nestID <- as.factor(dat$nestID)
 dat$year <- as.factor(dat$year)
 dat$avgEggDept <- as.numeric(dat$avgEggDept)
@@ -27,6 +36,7 @@ dat$marsh_mean <- as.numeric(dat$marsh_mean)
 dat$aspect_cos <- cos(as.numeric(dat$aspect_mean) * pi/180)
 dat$aspect_sin <- sin(as.numeric(dat$aspect_mean) * pi/180)
 dat$slope_mean <- as.numeric(dat$slope_mean)
+
 # Add MEM spatial variables
 mems_subset <- model_data[model_data$nestID %in% levels(dat$nestID),
                           c("broad_mems", "moderate_mems", "fine_mems")]
