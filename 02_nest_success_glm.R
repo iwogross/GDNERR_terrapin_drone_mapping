@@ -51,7 +51,7 @@ names(scale_params) <- scale_vars
 model_dat[scale_vars] <- lapply(model_dat[scale_vars], scale)
 cat("Final sample size:", nrow(model_dat), "nests\n")
 
-# --- Fit REDUCED GLM ---
+# Fit reduced GLM
 hatching_glm <- glm(
   cbind(hatched, clutchSize - hatched) ~
         broad_mems + moderate_mems + fine_mems + avgEggDept + chm_mean + chm_stdev +
@@ -63,11 +63,9 @@ hatching_glm <- glm(
 log_step("REDUCED MODEL SUMMARY")
 summary(hatching_glm)
 
-# ===============================
 # emmeans-based plotting functions
-# ===============================
 
-## --- Main effects ---
+# Main effects
 create_glm_plot_emm <- function(model, var_name, x_label, color = "steelblue") {
   x_min <- min(model_dat[[var_name]], na.rm = TRUE)
   x_max <- max(model_dat[[var_name]], na.rm = TRUE)
@@ -98,16 +96,14 @@ create_glm_plot_emm <- function(model, var_name, x_label, color = "steelblue") {
     scale_y_continuous(limits = c(0, 1), breaks = seq(0, 1, 0.2))
 }
 
-## --- Plot saving ---
+# Plot saving
 save_plot <- function(filename, plot_obj, w = 8, h = 5, dpi = 300) {
   ggsave(filename, plot_obj, width = w, height = h, dpi = dpi)
   message("Saved: ", filename)
 }
 
-# ===============================
-# Create & save plots
-# ===============================
 
+# Create & save plots
 log_step("Creating main effect plots")
 p_broad_mems     <- create_glm_plot_emm(hatching_glm, "broad_mems",    "Broad-scale spatial pattern (MEM)",       color = "black")
 p_moderate_mems  <- create_glm_plot_emm(hatching_glm, "moderate_mems", "Moderate-scale spatial pattern (MEM)",    color = "black")
