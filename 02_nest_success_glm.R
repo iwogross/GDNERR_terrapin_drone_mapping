@@ -1,4 +1,3 @@
-
 # Nest success GLM Visualization
 
 # Clear the environment
@@ -8,7 +7,7 @@ rm(list = ls())
 setwd("/Users/iwo/Library/Mobile Documents/com~apple~CloudDocs/Desktop/NestSiteChoice_Manu/map_manu_code")
 
 # Load data
-load("gbnerr_mapping_analysis_2023_only.rdata")
+load("gbnerr_mapping_analysis_20260506.rdata")
 
 # Load packages
 library(emmeans)
@@ -19,17 +18,16 @@ library(gridExtra)
 log_step <- function(msg) cat("\n=== ", msg, " ===\n", sep = "")
 
 # Data prep
-cols2include <- c("nestID", "year", "clutchSize", "hatched", "avgEggDept", "chm_mean", "chm_stdev", "dtm_mean",
+cols2include <- c("nestID", "year", "clutchSize", "hatched", "avgEggDept", "chm_stdev", "dtm_mean",
                   "marsh_mean", "aspect_mean", "slope_mean")
 
-dat <- subset(datum, depredated == "N" & year == "2023")[, cols2include]
+dat <- subset(datum, depredated == "N")[, cols2include]
 
 dat$nestID <- as.factor(dat$nestID)
 dat$year <- as.factor(dat$year)
 dat$avgEggDept <- as.numeric(dat$avgEggDept)
 dat$clutchSize <- as.numeric(dat$clutchSize)
 dat$hatched <- as.numeric(dat$hatched)
-dat$chm_mean <- as.numeric(dat$chm_mean)
 dat$chm_stdev <- as.numeric(dat$chm_stdev)
 dat$dtm_mean <- as.numeric(dat$dtm_mean)
 dat$marsh_mean <- as.numeric(dat$marsh_mean)
@@ -41,8 +39,9 @@ dat$slope_mean <- as.numeric(dat$slope_mean)
 mems_subset <- model_data[model_data$nestID %in% levels(dat$nestID),
                           c("broad_mems", "moderate_mems", "fine_mems")]
 model_dat <- cbind(dat, mems_subset)
+
 # --- Scaling predictors ---
-scale_vars <- c("chm_mean", "chm_stdev", "dtm_mean", "avgEggDept", "marsh_mean", "aspect_cos", "aspect_sin", "slope_mean")
+scale_vars <- c("chm_stdev", "dtm_mean", "avgEggDept", "marsh_mean", "aspect_cos", "aspect_sin", "slope_mean")
 scale_params <- lapply(scale_vars, function(v) {
   vals <- model_dat[[v]]
   list(mean = mean(vals, na.rm = TRUE), sd = sd(vals, na.rm = TRUE))
@@ -54,7 +53,7 @@ cat("Final sample size:", nrow(model_dat), "nests\n")
 # Fit reduced GLM
 hatching_glm <- glm(
   cbind(hatched, clutchSize - hatched) ~
-        broad_mems + moderate_mems + fine_mems + avgEggDept + chm_mean + chm_stdev +
+        broad_mems + moderate_mems + fine_mems + avgEggDept + chm_stdev +
         dtm_mean + marsh_mean + aspect_sin + aspect_cos + slope_mean,
         family = binomial,
         data = model_dat
@@ -63,9 +62,7 @@ hatching_glm <- glm(
 log_step("REDUCED MODEL SUMMARY")
 summary(hatching_glm)
 
-# emmeans-based plotting functions
-
-# Main effects
+# emmeans-based plotting function
 create_glm_plot_emm <- function(model, var_name, x_label, color = "steelblue") {
   x_min <- min(model_dat[[var_name]], na.rm = TRUE)
   x_max <- max(model_dat[[var_name]], na.rm = TRUE)
@@ -91,31 +88,30 @@ create_glm_plot_emm <- function(model, var_name, x_label, color = "steelblue") {
     geom_point(data = obs, aes(x = x, y = hatching_rate),
                alpha = 0.5, color = "black", size = 1.5) +
     labs(x = x_label, y = "Hatching success probability") +
-    theme_classic(base_size = 12) +
-    theme(axis.title = element_text(size = 11)) +
+    theme_classic(base_size = 14) +
+    theme(
+      axis.title = element_text(size = 14),
+      axis.text  = element_text(size = 14)) +
     scale_y_continuous(limits = c(0, 1), breaks = seq(0, 1, 0.2))
 }
 
 # Plot saving
-save_plot <- function(filename, plot_obj, w = 8, h = 5, dpi = 300) {
+save_plot <- function(filename, plot_obj, w = 7, h = 6, dpi = 300) {
   ggsave(filename, plot_obj, width = w, height = h, dpi = dpi)
   message("Saved: ", filename)
 }
 
-
 # Create & save plots
 log_step("Creating main effect plots")
-p_broad_mems     <- create_glm_plot_emm(hatching_glm, "broad_mems",    "Broad-scale spatial pattern (MEM)",       color = "black")
-p_moderate_mems  <- create_glm_plot_emm(hatching_glm, "moderate_mems", "Moderate-scale spatial pattern (MEM)",    color = "black")
-p_chm_mean       <- create_glm_plot_emm(hatching_glm, "chm_mean",      "Mean vegetation height (m)",              color = "black")
-p_chm_stdev      <- create_glm_plot_emm(hatching_glm, "chm_stdev",     "Vegetation complexity (SD of height, m)", color = "black")
-p_avg_egg_dept   <- create_glm_plot_emm(hatching_glm, "avgEggDept",    "Average egg depth",                       color = "black")
-p_aspect_sin     <- create_glm_plot_emm(hatching_glm, "aspect_sin",    "Aspect (west → east component)",          color = "black")
+p_slope_mean <- create_glm_plot_emm(hatching_glm, "slope_mean", "Slope (degrees)", color = "black")
+p_chm_stdev  <- create_glm_plot_emm(hatching_glm, "chm_stdev",  "Vegetation complexity\n(SD of height, m)", color = "black")
+p_dtm_mean   <- create_glm_plot_emm(hatching_glm, "dtm_mean",   "Elevation (m)", color = "black")
+p_aspect_sin <- create_glm_plot_emm(hatching_glm, "aspect_sin", "Aspect (west → east component)", color = "black")
+p_aspect_cos <- create_glm_plot_emm(hatching_glm, "aspect_cos", "Aspect (south → north component)", color = "black")
 
 log_step("Saving plots")
-save_plot("plots/hatching_broad_mems.png",    p_broad_mems)
-save_plot("plots/hatching_moderate_mems.png", p_moderate_mems)
-save_plot("plots/hatching_chm_mean.png",      p_chm_mean)
-save_plot("plots/hatching_chm_stdev.png",     p_chm_stdev)
-save_plot("plots/hatching_avg_egg_dept.png",  p_avg_egg_dept)
-save_plot("plots/hatching_aspect_sin.png",    p_aspect_sin)
+save_plot("plots/hatching_slope_mean.png", p_slope_mean)
+save_plot("plots/hatching_chm_stdev.png",  p_chm_stdev)
+save_plot("plots/hatching_dtm_mean.png",   p_dtm_mean)
+save_plot("plots/hatching_aspect_sin.png", p_aspect_sin)
+save_plot("plots/hatching_aspect_cos.png", p_aspect_cos)

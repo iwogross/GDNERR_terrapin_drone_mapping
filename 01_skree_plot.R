@@ -7,8 +7,7 @@ rm(list = ls())
 setwd("/Users/iwo/Library/Mobile Documents/com~apple~CloudDocs/Desktop/NestSiteChoice_Manu/map_manu_code")
 
 # Load data
-load("gbnerr_mapping_analysis_2023_only.rdata")
-#load("gbnerr_visualization_objects.rdata")
+load("gbnerr_mapping_analysis_20260506.rdata")
 
 # Load packages
 library(ggplot2)
@@ -26,16 +25,7 @@ for (var in scale_vars) {
 # Extract Moran's I
 moran_values <- attr(final_dbmem, "values")
 mem_numbers <- 1:length(moran_values)
-
-# Vector of significant MEM names and numbers
-selected_mem_names <- c("MEM6","MEM9","MEM4","MEM63","MEM148","MEM27","MEM151","MEM1",
-                        "MEM17","MEM54","MEM182","MEM123","MEM172","MEM74","MEM23",
-                        "MEM198","MEM85","MEM102","MEM155","MEM203","MEM225","MEM208","MEM14")
-sig_mems <- as.numeric(sub("MEM", "", selected_mem_names))
-sig_mems <- sort(sig_mems)
-
-
-
+sig_mems <- selected_mem_nums
 
 
 ## Used vs. Available comparison boxplots
@@ -53,7 +43,6 @@ var_labels <- c(
   broad_mems_unscaled = "Broad-scale spatial\nstructure",
   moderate_mems_unscaled = "Moderate-scale spatial\nstructure", 
   fine_mems_unscaled = "Fine-scale spatial\nstructure",
-  chm_mean_unscaled = "Vegetation height (m)",
   chm_stdev_unscaled = "Vegetation complexity\n(SD of height, m)",
   dtm_mean_unscaled = "Elevation (m)",
   marsh_mean_unscaled = "Distance to marsh (m)",
@@ -65,7 +54,7 @@ var_labels <- c(
 # Create individual plots
 plot_list <- list()
 vars_to_plot <- c("broad_mems_unscaled", "moderate_mems_unscaled", "fine_mems_unscaled", 
-                  "chm_mean_unscaled", "chm_stdev_unscaled", "dtm_mean_unscaled", "marsh_mean_unscaled",
+                  "chm_stdev_unscaled", "dtm_mean_unscaled", "marsh_mean_unscaled",
                   "slope_mean_unscaled", "aspect_sin_unscaled", "aspect_cos_unscaled")
 
 for(var in vars_to_plot) {
@@ -81,19 +70,18 @@ for(var in vars_to_plot) {
   plot_list[[var]] <- p
 }
 
-# Combine into grid (4x3 with 10 plots, last 2 cells empty)
+# Combine into grid (3x3 with 9 plots)
 invisible(combined_plot <- grid.arrange(
   plot_list$broad_mems_unscaled,
   plot_list$moderate_mems_unscaled,
   plot_list$fine_mems_unscaled,
-  plot_list$chm_mean_unscaled,
   plot_list$chm_stdev_unscaled,
   plot_list$dtm_mean_unscaled,
   plot_list$marsh_mean_unscaled,
   plot_list$slope_mean_unscaled,
   plot_list$aspect_sin_unscaled,
   plot_list$aspect_cos_unscaled,
-  ncol = 3, nrow = 4
+  ncol = 3, nrow = 3
 ))
 
 ggsave("plots/used_vs_available_comparison_grid_unscaled.png", combined_plot,
@@ -101,34 +89,19 @@ ggsave("plots/used_vs_available_comparison_grid_unscaled.png", combined_plot,
 message("Saved: used_vs_available_comparison_grid_unscaled.png")
 
 
-
-
-
-
 ## Skree plot code
-# Extract the numbers (strip the "MEM")
 sig_MEM <- as.numeric(sub("MEM", "", selected_mem_names))
 
 png("plots/skree_plot.png", width = 5, height = 5, units = "in", res = 300)
 
-# Plot Moran's I per MEM
 plot(mem_numbers, moran_values,
      type = "p", pch = 1, cex = 0.8,
      xlab = "MEM number", ylab = "Moran's I")
 
-# Highlight significant MEMs
 points(sig_MEM, moran_values[sig_MEM],
        pch = 19, col = "red", cex = 1.2)
 
-# Can't get the labels present correctly, so I left them out
-#text(sig_MEM, moran_values[sig_MEM],
-#     labels = sig_MEM, pos = 4, cex = 0.7, col = "red")
-
 dev.off()
-
-
-
-
 
 
 ## Individual MEM maps
@@ -144,9 +117,7 @@ plot_mem <- function(mem_index, coords, mem_matrix, data) {
   ggplot(df, aes(x = x, y = y)) +
     theme_void() +
     theme(plot.background = element_rect(fill = "transparent", colour = NA)) +
-    # Base MEM points
     geom_point(aes(color = value), size = 0.4) +
-    # Overlay nest sites (black dots)
     geom_point(data = subset(df, used == 1),
         shape = 21,          
         fill = NA,      
@@ -172,13 +143,8 @@ for (mem in sig_mems) {
 }
 
 
+## Composite (broad, moderate, fine) MEM maps
 
-
-
-
-## Composite (broad, medium, fine) MEM maps
-
-# Combine into one data frame
 mem_composites <- data.frame(
   x = final_coords[,1],
   y = final_coords[,2],
@@ -188,7 +154,6 @@ mem_composites <- data.frame(
   used = model_data_unscaled$actran
 )
 
-# Composite plotting function
 plot_composite <- function(df, column_name, title) {
   ggplot(df, aes(x = x, y = y)) +
     theme_void() +
@@ -199,7 +164,6 @@ plot_composite <- function(df, column_name, title) {
       midpoint = 0,
       name = "MEM loading"
     ) +
-    # Overlay hollow circles for used nest sites
     geom_point(
       data = subset(df, used == 1),
       shape = 21, fill = NA, color = "black",
@@ -209,14 +173,12 @@ plot_composite <- function(df, column_name, title) {
     coord_equal()
 }
 
-# Define plot settings
 composite_list <- list(
   broad = "Broad-scale MEM",
   moderate = "Moderate-scale MEM",
   fine = "Fine-scale MEM"
 )
 
-# Loop through and save plots
 for (mem_type in names(composite_list)) {
   title <- composite_list[[mem_type]]
   filename <- paste0("plots/Composite_MEM_", mem_type, ".png")
@@ -227,14 +189,8 @@ for (mem_type in names(composite_list)) {
 }
 
 
-
-
-
-
 ## Habitat variable maps
 
-## Plot individual mems
-library(ggplot2)
 plot_hab <- function(var) {
   df <- data.frame(
     x = model_data_unscaled[,3],
@@ -242,12 +198,10 @@ plot_hab <- function(var) {
     value = model_data_unscaled[, var],
     used = model_data_unscaled$actran
   )
-  ggplot(df, aes(x = x, y = y))+
+  ggplot(df, aes(x = x, y = y)) +
     theme_void() +
     theme(plot.background = element_rect(fill = "transparent", colour = NA)) +
-    # Base MEM points
     geom_point(aes(color = value), size = 0.4) +
-    # Overlay nest sites (black dots)
     geom_point(data = subset(df, used == 1),
         shape = 21,          
         fill = NA,      
@@ -263,9 +217,8 @@ plot_hab <- function(var) {
     coord_equal()
 }
 
-habs <- c("aspect_cos_unscaled", "marsh_mean_unscaled", "chm_stdev_unscaled", "aspect_sin_unscaled")
+habs <- c("dtm_mean_unscaled", "chm_stdev_unscaled", "aspect_sin_unscaled")
 
-# Loop through and save each plot
 for (hab in habs) {
   png_filename <- paste0("plots/hab_", hab, "_plot_map.png")
   png(png_filename, width = 6, height = 4, units = "in", res = 300, bg = "transparent")
@@ -275,50 +228,27 @@ for (hab in habs) {
 }
 
 
-
-
-
-## Predicted nesting probability plots (single-predictor and interactions)
-
-# Helper functions using saved scaling_params
-
-plot_emm <- function(df, xvar, yvar = "prob", lcl = "asymp.LCL", ucl = "asymp.UCL",
-                     color = "black", fill = "gray80", xlabel = "", ylabel = "",
-                     savefile = NULL, width = 6, height = 4) {
-  p <- ggplot(df, aes_string(x = xvar, y = yvar)) +
-    geom_line(size = 1.2, color = color) +
-    geom_ribbon(aes_string(ymin = lcl, ymax = ucl), alpha = 0.2, fill = fill) +
-    labs(x = xlabel, y = ylabel) +
-    theme_classic(base_size = 14)
-  if (!is.null(savefile)) ggsave(savefile, p, width = width, height = height, dpi = 300)
-  p
-}
+## Predicted nesting probability plots (interactions)
 
 # Unified function: handles both single predictors and interactions
 get_emm_unscaled <- function(model, var_x, data, indices, scaling_params, 
                              var_group = NULL, vals_group = NULL, n = 100) {
-  # Back-transform x variable
   mu_x <- scaling_params[[var_x]]$center
   sd_x <- scaling_params[[var_x]]$scale
   
   grid_x <- seq(min(data[[var_x]]), max(data[[var_x]]), length.out = n)
   
-  # Build emmeans call
   if (is.null(var_group)) {
-    # Single predictor
     emm <- as.data.frame(emmeans(model, reformulate(var_x), type = "response",
                                  at = setNames(list(grid_x), var_x)))
   } else {
-    # Interaction
     emm <- as.data.frame(emmeans(model, reformulate(c(var_x, var_group)), 
                                  type = "response",
                                  at = setNames(list(grid_x, vals_group), 
                                               c(var_x, var_group))))
   }
   
-  # Back-transform x to original scale
   emm[[var_x]] <- emm[[var_x]] * sd_x + mu_x
-  
   list(emm = emm, mu = mu_x, sd = sd_x)
 }
 
@@ -338,30 +268,7 @@ get_or <- function(model, var, sd, label) {
   invisible(data.frame(OR, CI_lower, CI_upper))
 }
 
-
-# Single-predictor plots
-vars <- list(
-  list(name = "marsh_mean", label = "Distance from the marsh edge", 
-       xlabel = "Distance to marsh (m)", file = "plots/predicted_marsh_distance.png"),
-  list(name = "chm_stdev", label = "Vegetation complexity", 
-       xlabel = "Vegetation complexity (SD of height, m)", file = "plots/predicted_chm_stdev.png"),
-  list(name = "aspect_sin", label = "Aspect (east-west)", 
-       xlabel = "Aspect (west → east component)", file = "plots/predicted_aspect_sin.png"),
-  list(name = "fine_mems", label = "Fine-scale spatial autocorrelation", 
-       xlabel = "Fine-scale spatial autocorrelation loadings", file = "plots/predicted_fine_mems.png"),
-  list(name = "moderate_mems", label = "Moderage-scale spatial autocorrelation", 
-       xlabel = "Moderate-scale spatial autocorrelation loadings", file = "plots/predicted_moderate_mems.png")
-)
-
-for (v in vars) {
-  g <- get_emm_unscaled(final_model, v$name, model_data, final_indices, scaling_params)
-  plot_emm(g$emm, v$name, color = "black", fill = "black",
-           xlabel = v$xlabel, ylabel = "Predicted probability of nesting",
-           savefile = v$file)
-  get_or(final_model, v$name, g$sd, v$label)
-}
-
-# Interaction plots
+# Interaction plot function
 plot_interaction <- function(model, var_x, var_group, vals_group, labels_group,
                              data, indices, scaling_params,
                              xlabel, outfile) {
@@ -384,19 +291,67 @@ plot_interaction <- function(model, var_x, var_group, vals_group, labels_group,
   return(g$sd)
 }
 
-# Example
+# Conditional OR across MEM loading levels
+get_or_interaction <- function(model, var_x, var_group, vals_group, labels_group, sd, label_x, units) {
+  cat(sprintf("\nOdds ratios for %s by %s loading:\n", label_x, var_group))
+  for (i in seq_along(vals_group)) {
+    at_vals <- setNames(list(c(0, 1), vals_group[i]), c(var_x, var_group))
+    emm_pair <- as.data.frame(
+      contrast(
+        emmeans(model, reformulate(c(var_x, var_group)), at = at_vals, type = "link"),
+        "revpairwise", by = var_group
+      )
+    )
+    emm_pair <- emm_pair[emm_pair[[var_group]] == vals_group[i], ]
+    OR        <- exp(emm_pair$estimate)
+    CI_lower  <- exp(emm_pair$estimate - 1.96 * emm_pair$SE)
+    CI_upper  <- exp(emm_pair$estimate + 1.96 * emm_pair$SE)
+    cat(sprintf(
+      "  MEM loading = %s: OR = %.2f (95%% CI: %.2f-%.2f); %.1f%% %s odds per 1 SD increase (1 SD = %.2f %s).\n",
+      labels_group[i], OR, CI_lower, CI_upper,
+      abs((OR - 1) * 100), ifelse(OR >= 1, "higher", "lower"), sd, units
+    ))
+  }
+}
+
 interactions <- list(
-  list(var_x = "aspect_cos", var_group = "broad_mems", vals_group = c(-1, 0, 1),
+  list(var_x = "aspect_sin",  var_group = "moderate_mems", vals_group = c(-1, 0, 1),
        labels_group = c("-1", "0", "+1"),
-       xlabel = "Aspect (south → north component)",
-       file = "plots/interaction_aspect_cos.png")
+       xlabel = "Aspect (west → east component)", units = "radians",
+       file = "plots/interaction_aspect_sin.png"),
+  list(var_x = "chm_stdev",   var_group = "broad_mems",    vals_group = c(-1, 0, 1),
+       labels_group = c("-1", "0", "+1"),
+       xlabel = "Vegetation complexity\n(SD of height, m)", units = "m",
+       file = "plots/interaction_chm_stdev.png"),
+  list(var_x = "dtm_mean",    var_group = "broad_mems",    vals_group = c(-1, 0, 1),
+       labels_group = c("-1", "0", "+1"),
+       xlabel = "Elevation (m)", units = "m",
+       file = "plots/interaction_dtm_mean.png")
 )
 
 for (i in interactions) {
-  plot_interaction(final_model, i$var_x, i$var_group, i$vals_group, i$labels_group,
-                   model_data, final_indices, scaling_params,
-                   i$xlabel, i$file)
+  sd_val <- plot_interaction(final_model, i$var_x, i$var_group, i$vals_group, i$labels_group,
+                             model_data, final_indices, scaling_params,
+                             i$xlabel, i$file)
+  get_or_interaction(final_model, i$var_x, i$var_group, i$vals_group, i$labels_group,
+                     sd_val, i$xlabel, i$units)
 }
+
+# Single predictor plot for marsh_mean
+plot_single <- function(model, var_x, data, scaling_params, xlabel, outfile) {
+  g <- get_emm_unscaled(model, var_x, data, final_indices, scaling_params)
+  emm_df <- g$emm
+  p <- ggplot(emm_df, aes_string(x = var_x, y = "prob")) +
+    geom_line(size = 1.2, color = "black") +
+    geom_ribbon(aes(ymin = asymp.LCL, ymax = asymp.UCL), alpha = 0.2, fill = "black") +
+    labs(x = xlabel, y = "Predicted probability of nesting") +
+    theme_classic(base_size = 14)
+  ggsave(outfile, p, width = 6, height = 4, dpi = 300)
+  get_or(model, var_x, g$sd, xlabel)
+}
+
+plot_single(final_model, "marsh_mean", model_data, scaling_params,
+            "Distance to marsh (m)", "plots/predicted_marsh_mean.png")
 
 # Save rdata
 save(list = c(
@@ -411,7 +366,8 @@ save(list = c(
   "mem_numbers", "selected_mem_names", "sig_mems",
   "mem_composites",
   # Functions
-  "plot_mem", "plot_composite", "plot_hab", "plot_emm",
-  "get_emm_unscaled", "get_or", "plot_interaction"
+  "plot_mem", "plot_composite", "plot_hab",
+  "get_emm_unscaled", "get_or", "get_or_interaction",
+  "plot_interaction", "plot_single"
 ),
 file = "gbnerr_visualization_objects.rdata")
