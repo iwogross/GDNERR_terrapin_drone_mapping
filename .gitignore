@@ -6,6 +6,9 @@
 .Spotlight-V100
 .Trashes
 
+# Figures
+*.png
+
 # R specific
 *.Rhistory
 *.RData
