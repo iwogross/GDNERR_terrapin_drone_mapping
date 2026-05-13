@@ -4,7 +4,7 @@
 rm(list = ls())
 
 # Set working directory
-setwd("/Users/iwo/Library/Mobile Documents/com~apple~CloudDocs/Desktop/NestSiteChoice_Manu/map_manu_code")
+setwd("/Users/iwo/GDNERR_terrapin_drone_mapping")
 
 # Load data
 load("gbnerr_mapping_analysis_20260506.rdata")
@@ -63,16 +63,14 @@ log_step("REDUCED MODEL SUMMARY")
 summary(hatching_glm)
 
 # emmeans-based plotting function
-create_glm_plot_emm <- function(model, var_name, x_label, color = "steelblue") {
+create_glm_plot_emm <- function(model, var_name, x_label, color = "steelblue",
+                                 xlim = NULL, ylim = NULL,
+                                 x_breaks = NULL, y_breaks = NULL) {
   x_min <- min(model_dat[[var_name]], na.rm = TRUE)
   x_max <- max(model_dat[[var_name]], na.rm = TRUE)
   x_seq <- seq(x_min, x_max, length.out = 100)
-  emm <- emmeans(
-    model,
-    specs = var_name,
-    at = setNames(list(x_seq), var_name),
-    type = "response"
-  )
+  emm <- emmeans(model, specs = var_name,
+                 at = setNames(list(x_seq), var_name), type = "response")
   emm_df <- as.data.frame(emm)
   x_mean <- if (!is.null(scale_params[[var_name]])) scale_params[[var_name]]$mean else 0
   x_sd   <- if (!is.null(scale_params[[var_name]])) scale_params[[var_name]]$sd   else 1
@@ -81,7 +79,7 @@ create_glm_plot_emm <- function(model, var_name, x_label, color = "steelblue") {
     x = model_dat[[var_name]] * x_sd + x_mean,
     hatching_rate = model_dat$hatched / model_dat$clutchSize
   )
-  ggplot() +
+  p <- ggplot() +
     geom_ribbon(data = emm_df, aes(x = x_orig, ymin = asymp.LCL, ymax = asymp.UCL),
                 alpha = 0.3, fill = color) +
     geom_line(data = emm_df, aes(x = x_orig, y = prob), size = 1.2, color = color) +
@@ -89,11 +87,15 @@ create_glm_plot_emm <- function(model, var_name, x_label, color = "steelblue") {
                alpha = 0.5, color = "black", size = 1.5) +
     labs(x = x_label, y = "Hatching success probability") +
     theme_classic(base_size = 14) +
-    theme(
-      axis.title = element_text(size = 14),
-      axis.text  = element_text(size = 14)) +
-    scale_y_continuous(limits = c(0, 1), breaks = seq(0, 1, 0.2))
+    theme(axis.title = element_text(size = 14),
+          axis.text  = element_text(size = 14))
+  if (!is.null(xlim))    p <- p + scale_x_continuous(limits = xlim, breaks = x_breaks)
+  if (!is.null(ylim))    p <- p + scale_y_continuous(limits = ylim, breaks = y_breaks)
+  if (is.null(xlim) & is.null(ylim))
+    p <- p + scale_y_continuous(limits = c(0, 1), breaks = seq(0, 1, 0.2))
+  p
 }
+
 
 # Plot saving
 save_plot <- function(filename, plot_obj, w = 7, h = 6, dpi = 300) {
@@ -103,11 +105,45 @@ save_plot <- function(filename, plot_obj, w = 7, h = 6, dpi = 300) {
 
 # Create & save plots
 log_step("Creating main effect plots")
-p_slope_mean <- create_glm_plot_emm(hatching_glm, "slope_mean", "Slope (degrees)", color = "black")
-p_chm_stdev  <- create_glm_plot_emm(hatching_glm, "chm_stdev",  "Vegetation complexity\n(SD of height, m)", color = "black")
-p_dtm_mean   <- create_glm_plot_emm(hatching_glm, "dtm_mean",   "Elevation (m)", color = "black")
-p_aspect_sin <- create_glm_plot_emm(hatching_glm, "aspect_sin", "Aspect (west → east component)", color = "black")
-p_aspect_cos <- create_glm_plot_emm(hatching_glm, "aspect_cos", "Aspect (south → north component)", color = "black")
+
+# Updated calls
+p_aspect_cos <- create_glm_plot_emm(hatching_glm, "aspect_cos",
+                                     "Aspect (south → north component)",
+                                     color = "black",
+                                     xlim = c(-1, -0.91),
+                                     ylim = c(0, 1),
+                                     x_breaks = seq(-1, 0.92, 0.02),
+                                     y_breaks = seq(0, 1, 0.2))
+
+
+p_slope_mean <- create_glm_plot_emm(hatching_glm, "slope_mean",
+                                     "Slope (degrees)",
+                                     color = "black",
+                                     xlim = c(0, 12),
+                                     ylim = c(0, 1),
+                                     x_breaks = seq(0, 12, 2),
+                                     y_breaks = seq(0, 1, 0.2))
+
+p_aspect_sin <- create_glm_plot_emm(hatching_glm, "aspect_sin",
+                                     "Aspect (west → east component)",
+                                     color = "black",
+                                     xlim = c(-0.4, 0.4),
+                                     ylim = c(0, 1),
+                                     x_breaks = seq(-0.4, 0.4, 0.2),
+                                     y_breaks = seq(0, 1, 0.2))
+
+p_chm_stdev <- create_glm_plot_emm(hatching_glm, "chm_stdev",
+                                    "Vegetation complexity\n(SD of height, m)",
+                                    color = "black",
+                                    xlim = c(0, 0.2),
+                                    ylim = c(0, 1),
+                                    x_breaks = seq(0, 0.2, 0.05),
+                                    y_breaks = seq(0, 1, 0.2))
+
+p_dtm_mean   <- create_glm_plot_emm(hatching_glm, "dtm_mean",
+                                    "Elevation (m)",
+                                    color = "black")
+
 
 log_step("Saving plots")
 save_plot("plots/hatching_slope_mean.png", p_slope_mean)

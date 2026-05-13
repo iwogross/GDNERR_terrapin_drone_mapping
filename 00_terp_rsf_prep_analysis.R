@@ -4,7 +4,10 @@
 rm(list = ls())
 
 # Set working directory
-setwd("/Users/iwo/Library/Mobile Documents/com~apple~CloudDocs/Desktop/NestSiteChoice_Manu/map_manu_code")
+setwd("/Users/iwo/GDNERR_terrapin_drone_mapping")
+
+# Load data
+load("gbnerr_mapping_analysis_20260506.rdata")
 
 # Load necessary packages
 library(adespatial)
@@ -13,7 +16,6 @@ library(sp)
 library(vegan)
 
 # Import data
-#datum <- read.csv("gbnerr_all_250920.csv")
 datum <- read.csv("all_buffs_260506.csv")
 
 # Extract relevant columns

@@ -4,7 +4,7 @@
 rm(list = ls())
 
 # Set working directory
-setwd("/Users/iwo/Library/Mobile Documents/com~apple~CloudDocs/Desktop/NestSiteChoice_Manu/map_manu_code")
+setwd("/Users/iwo/GDNERR_terrapin_drone_mapping")
 
 # Load data
 load("gbnerr_mapping_analysis_20260506.rdata")
@@ -89,8 +89,16 @@ ggsave("plots/used_vs_available_comparison_grid_unscaled.png", combined_plot,
 message("Saved: used_vs_available_comparison_grid_unscaled.png")
 
 
+
+
+
 ## Skree plot code
 sig_MEM <- as.numeric(sub("MEM", "", selected_mem_names))
+
+# Assign shape codes based on scale group
+point_shapes <- ifelse(sig_MEM %in% broad_mem_indices, 1,
+                ifelse(sig_MEM %in% moderate_mem_indices, 5,
+                       3))
 
 png("plots/skree_plot.png", width = 5, height = 5, units = "in", res = 300)
 
@@ -99,10 +107,21 @@ plot(mem_numbers, moran_values,
      xlab = "MEM number", ylab = "Moran's I")
 
 points(sig_MEM, moran_values[sig_MEM],
-       pch = 19, col = "red", cex = 1.2)
+       pch = point_shapes,
+       col = "red",
+       lwd = 2,
+       cex = 1.4)
+
+legend("topright",
+       legend = c("Broad", "Moderate", "Fine"),
+       lty = 0,
+       pch = c(1, 5, 3),
+       col = "red",
+       lwd = 2,
+       pt.cex = 1.4,
+       bty = "n")
 
 dev.off()
-
 
 ## Individual MEM maps
 
@@ -345,7 +364,9 @@ plot_single <- function(model, var_x, data, scaling_params, xlabel, outfile) {
     geom_line(size = 1.2, color = "black") +
     geom_ribbon(aes(ymin = asymp.LCL, ymax = asymp.UCL), alpha = 0.2, fill = "black") +
     labs(x = xlabel, y = "Predicted probability of nesting") +
-    theme_classic(base_size = 14)
+    theme_classic(base_size = 14) +
+    scale_x_continuous(limits = c(NA, 40)) +
+    scale_y_continuous(limits = c(NA, 0.15), breaks = seq(0, 0.15, 0.05))
   ggsave(outfile, p, width = 6, height = 4, dpi = 300)
   get_or(model, var_x, g$sd, xlabel)
 }
