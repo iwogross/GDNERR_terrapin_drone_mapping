@@ -32,7 +32,7 @@ sig_mems     <- selected_mem_nums
 
 # Link-scale (logit) z-scores for MEM composites — same convention used
 # throughout (composite maps, interaction plots): centered, symmetric,
-# not the skewed response-scale fitted probabilities.
+# not the skewed response-scale fitted probabilities
 broad_link    <- predict(broad_glm,    type = "link")
 moderate_link <- predict(moderate_glm, type = "link")
 fine_link     <- predict(fine_glm,     type = "link")
@@ -321,6 +321,8 @@ get_or_interaction <- function(model, var_x, var_group, vals_group, labels_group
   invisible(do.call(rbind, results))
 }
 
+
+
 # Interaction plot function
 plot_interaction <- function(model, var_x, var_group, vals_group, labels_group,
                              data, indices, scaling_params,
@@ -363,6 +365,8 @@ plot_interaction <- function(model, var_x, var_group, vals_group, labels_group,
   ggsave(outfile, p, width = 6, height = 4, dpi = 300)
   return(g$sd)
 }
+
+
 
 ## Interaction plots + OR text, matched to final_model:
 ## broad_mems:slope_mean, moderate_mems:aspect_cos, moderate_mems:marsh_mean
@@ -438,7 +442,9 @@ for (i in interactions) {
                      scale_name = i$scale_name)
 }
 
-# Single predictor plot for marsh_mean
+
+
+# Single predictor plot for marsh_mean, broad_mems, fine_mems
 plot_single <- function(model, var_x, data, scaling_params, xlabel, outfile,
                          xlim = NULL, ylim = NULL, y_breaks = waiver()) {
   g      <- get_emm_unscaled(model, var_x, data, final_indices, scaling_params)
@@ -501,6 +507,8 @@ plot_single_mem(final_model, "fine_mems", model_data,
                 "Fine-scale MEM score", "plots/predicted_fine_mems.pdf")
 plot_single_mem(final_model, "broad_mems", model_data,
                 "Broad-scale MEM score", "plots/predicted_broad_mems.pdf")
+
+# save
 
 save(list = c(
   "datum", "dat", "xy_coords", "final_thresh", "final_indices",
