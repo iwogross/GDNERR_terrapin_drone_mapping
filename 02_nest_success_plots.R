@@ -7,7 +7,7 @@ rm(list = ls())
 setwd("/Users/iwo/GDNERR_terrapin_drone_mapping")
 
 # Load data
-load("gbnerr_mapping_analysis_20260506.rdata")
+#load("gbnerr_mapping_analysis_20260921.rdata")
 
 # Load packages
 library(emmeans)
