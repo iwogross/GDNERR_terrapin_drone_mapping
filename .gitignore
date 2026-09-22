@@ -8,6 +8,7 @@
 
 # Figures
 *.png
+*.pdf
 
 # R specific
 *.Rhistory
