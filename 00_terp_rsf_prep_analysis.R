@@ -3,17 +3,25 @@
 # Clear the environment
 rm(list = ls())
 
-# Set working directory
-setwd("/Users/iwo/GDNERR_terrapin_drone_mapping")
+## Set working directory
+#setwd("/Users/iwo/GDNERR_terrapin_drone_mapping")
 
-# Load data
-#load("gbnerr_mapping_analysis_20260921.rdata")
+# Run settings ------------------------------------------------------------
+run_date   <- format(Sys.Date(), "%Y%m%d")
+run_seed   <- 42
+run_nperm  <- 9999
+out_rdata  <- paste0("gbnerr_mapping_analysis_", run_date, ".rdata")
+out_info   <- paste0("gbnerr_mapping_sessionInfo_", run_date, ".txt")
+
+# Fix the random number generator so the seed reproduces across R versions
+RNGkind(kind = "Mersenne-Twister", normal.kind = "Inversion", sample.kind = "Rejection")
 
 # Load necessary packages
 library(adespatial)
 library(car)
 library(sp)
 library(vegan)
+library(permute)
 
 # Import data
 datum <- read.csv("all_buffs_260506.csv")
@@ -45,7 +53,7 @@ print(paste("Total points after cleaning:", nrow(dat)))
 print(paste("Used locations (2023):", sum(dat$actran == 1)))
 print(paste("Available locations:", sum(dat$actran == 0)))
 
-# Stratified subsample from existing random points
+# Used and available indices
 used_indices <- which(dat$actran == 1)
 available_indices <- which(dat$actran == 0)
 final_indices <- c(used_indices, available_indices)
@@ -57,19 +65,25 @@ final_dist_matrix <- dist(final_coords)
 final_thresh <- give.thresh(final_dist_matrix)
 final_dbmem <- dbmem(final_coords, thresh = final_thresh, MEM.autocor = "positive")
 
+print(paste("Truncation threshold (m):", round(final_thresh, 2)))
+print(paste("Total positive MEMs:", ncol(final_dbmem)))
+
 # Forward selection of MEMs
 final_response <- dat$actran[final_indices]
 rda_full <- rda(final_response ~ ., data = as.data.frame(final_dbmem))
-set.seed(42)
-rda_selected <- ordistep(rda(final_response ~ 1, data = as.data.frame(final_dbmem)), 
-                        scope = formula(rda_full),
-                        direction = "forward",
-                        pstep = 1000,
-                        Pin = 0.05)
+set.seed(run_seed)
+rda_selected <- ordistep(rda(final_response ~ 1, data = as.data.frame(final_dbmem)),
+                         scope = formula(rda_full),
+                         direction = "forward",
+                         permutations = how(nperm = run_nperm),
+                         Pin = 0.05)
 
 # Extract selected MEMs and calculate scales (meter-equivalent grain size)
 selected_mem_names <- labels(terms(rda_selected))
 selected_mem_nums <- as.numeric(gsub("MEM", "", selected_mem_names))
+
+print(paste("Selected MEMs (", length(selected_mem_names), "):",
+            paste(selected_mem_names, collapse = ", ")))
 
 eigenvals <- attr(final_dbmem, "values")
 coords_dist <- as.matrix(dist(final_coords))
@@ -81,7 +95,7 @@ scales <- max_dist - (eigenval_ranks - 1) * (max_dist - round(min_dist)) / (leng
 selected_scales <- scales[selected_mem_nums]
 
 # Create mem groups using k-means clustering on scale
-set.seed(42)
+set.seed(run_seed)
 km <- kmeans(selected_scales, centers = 3, nstart = 25)
 
 # Order cluster labels by mean scale so they map to fine/moderate/broad consistently
@@ -137,7 +151,7 @@ model_data$aspect_cos <- cos(model_data$aspect_mean * pi/180)
 
 # Scale all predictors
 # Store scaling parameters before scaling
-scale_vars <- c("broad_mems", "moderate_mems", "fine_mems", "chm_mean", "chm_stdev", 
+scale_vars <- c("broad_mems", "moderate_mems", "fine_mems", "chm_mean", "chm_stdev",
                 "dtm_mean", "marsh_mean", "aspect_sin", "aspect_cos", "slope_mean")
 
 # Save the center and scale attributes
@@ -153,13 +167,13 @@ for (var in scale_vars) {
 model_data[scale_vars] <- lapply(model_data[scale_vars], scale)
 
 # Full model with all scale × habitat interactions
-full_model <- glm(actran ~ 
-                 broad_mems + moderate_mems + fine_mems + chm_stdev + # chm_mean removed from final model due to high correlation with chm_stdev
-                 dtm_mean + marsh_mean + aspect_sin + aspect_cos + slope_mean +
-                 broad_mems:(chm_stdev + dtm_mean + aspect_sin + aspect_cos + slope_mean + marsh_mean) + # chm_mean removed
-                 moderate_mems:(chm_stdev + dtm_mean + aspect_sin + aspect_cos + slope_mean + marsh_mean) + # chm_mean removed
-                 fine_mems:(chm_stdev + dtm_mean + aspect_sin + aspect_cos + slope_mean + marsh_mean), # chm_mean removed
-                 data = model_data, family = binomial)
+full_model <- glm(actran ~
+                    broad_mems + moderate_mems + fine_mems + chm_stdev + # chm_mean removed from final model due to high correlation with chm_stdev
+                    dtm_mean + marsh_mean + aspect_sin + aspect_cos + slope_mean +
+                    broad_mems:(chm_stdev + dtm_mean + aspect_sin + aspect_cos + slope_mean + marsh_mean) + # chm_mean removed
+                    moderate_mems:(chm_stdev + dtm_mean + aspect_sin + aspect_cos + slope_mean + marsh_mean) + # chm_mean removed
+                    fine_mems:(chm_stdev + dtm_mean + aspect_sin + aspect_cos + slope_mean + marsh_mean), # chm_mean removed
+                  data = model_data, family = binomial)
 
 # Backward stepwise selection
 final_model <- step(full_model, direction = "backward", trace = 0)
@@ -169,18 +183,49 @@ summary(final_model)
 
 # Check correlations between predictors in final model
 cor_matrix <- cor(model_data[, c("broad_mems", "moderate_mems", "fine_mems",
-                                  "dtm_mean", "marsh_mean", "aspect_cos", "slope_mean")])
+                                 "dtm_mean", "marsh_mean", "aspect_cos", "slope_mean")])
 print(round(cor_matrix, 3))
 
 main_model <- glm(actran ~ broad_mems + moderate_mems + fine_mems +
-                   dtm_mean + marsh_mean + aspect_cos + slope_mean +
-                   broad_mems:slope_mean + moderate_mems:aspect_cos + moderate_mems:marsh_mean,
-                   data = model_data, family = binomial)
+                    dtm_mean + marsh_mean + aspect_cos + slope_mean +
+                    broad_mems:slope_mean + moderate_mems:aspect_cos + moderate_mems:marsh_mean,
+                  data = model_data, family = binomial)
 
 vif(main_model)
+
+# Record run metadata -------------------------------------------------------
+session_info <- sessionInfo()
+run_info <- list(
+  run_date       = run_date,
+  run_time       = Sys.time(),
+  seed           = run_seed,
+  nperm          = run_nperm,
+  rng_kind       = RNGkind(),
+  input_file     = "all_buffs_260506.csv",
+  input_md5      = unname(tools::md5sum("all_buffs_260506.csv")),
+  n_total_mems   = ncol(final_dbmem),
+  selected_mems  = selected_mem_names,
+  r_version      = R.version.string,
+  pkg_versions   = sapply(c("adespatial", "vegan", "permute", "car", "sp", "Matrix"),
+                          function(p) as.character(packageVersion(p)))
+)
+
+writeLines(c(
+  paste("Run date:", run_info$run_date),
+  paste("Seed:", run_info$seed, "| nperm:", run_info$nperm),
+  paste("RNGkind:", paste(run_info$rng_kind, collapse = ", ")),
+  paste("Input:", run_info$input_file, "| md5:", run_info$input_md5),
+  paste("Total positive MEMs:", run_info$n_total_mems),
+  paste("Selected MEMs:", paste(run_info$selected_mems, collapse = ", ")),
+  "",
+  capture.output(session_info)
+), con = out_info)
 
 save(list = c("datum", "dat", "xy_coords", "final_thresh", "final_coords", "final_indices", "final_dbmem", "scale_vars", "scaling_params",
               "rda_full", "rda_selected", "selected_mem_names", "selected_mem_nums", "selected_scales", "km", "km_labels",
               "model_data", "final_model", "main_model", "broad_mems", "fine_mems", "moderate_mems",
-              "broad_mem_indices", "moderate_mem_indices", "fine_mem_indices", "broad_glm", "moderate_glm", "fine_glm"),
-     file = "gbnerr_mapping_analysis_20260921.rdata")
+              "broad_mem_indices", "moderate_mem_indices", "fine_mem_indices", "broad_glm", "moderate_glm", "fine_glm",
+              "run_info", "session_info"),
+     file = out_rdata)
+
+print(paste("Saved:", out_rdata, "and", out_info))

@@ -27,3 +27,7 @@
 # Environments
 .Renviron
 httr-oauth
+
+# figure working files
+*.svg
+plots/inkscape_files/

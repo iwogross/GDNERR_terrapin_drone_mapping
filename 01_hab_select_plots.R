@@ -3,27 +3,23 @@
 # Clear the environment
 rm(list = ls())
 
-# Set working directory
-setwd("/Users/iwo/GDNERR_terrapin_drone_mapping")
+## Set working directory
+#setwd("/Users/iwo/GDNERR_terrapin_drone_mapping")
 
 # Load data
-load("gbnerr_mapping_analysis_20260921.rdata")
+load("gbnerr_mapping_analysis_20261103.rdata")
 
 # Load packages
 library(ggplot2)
 library(emmeans)
 library(gridExtra)
 
-## Create unscaled model_data object for visuals
-model_data_unscaled <- model_data
 
-for (var in scale_vars) {
-  model_data_unscaled[[paste0(var, "_unscaled")]] <- 
-    model_data[[var]] * scaling_params[[var]]$scale + scaling_params[[var]]$center
-}
-
-# Extract Moran's I
-moran_values <- attr(final_dbmem, "values")
+# Extract Moran's I for each MEM
+D <- as.matrix(dist(final_coords))
+W <- ifelse(D > 0 & D <= final_thresh, 1 - (D / (4 * final_thresh))^2, 0)
+Z <- as.matrix(final_dbmem)
+moran_values <- nrow(W) / sum(W) * colSums(Z * (W %*% Z)) / colSums(Z^2)
 mem_numbers  <- 1:length(moran_values)
 sig_mems     <- selected_mem_nums
 
@@ -64,9 +60,9 @@ plot_data_unscaled$site_type <- factor(plot_data_unscaled$actran,
                                        labels = c("Available", "Used"))
 
 var_labels <- c(
-  broad_mems_unscaled    = "Broad-scale MEM score",
-  moderate_mems_unscaled = "Moderate-scale MEM score",
-  fine_mems_unscaled     = "Fine-scale MEM score",
+  broad_mems_unscaled    = "Broad-scale MEM score\n(logit, z-score)",
+  moderate_mems_unscaled = "Moderate-scale MEM score\n(logit, z-score)",
+  fine_mems_unscaled     = "Fine-scale MEM score\n(logit, z-score)",
   chm_stdev_unscaled     = "Vegetation complexity\n(SD of height, m)",
   dtm_mean_unscaled      = "Elevation (m)",
   marsh_mean_unscaled    = "Distance to marsh (m)",
@@ -142,8 +138,10 @@ legend("topright",
 
 dev.off()
 
-
 ## Individual MEM maps
+
+# Remove maps from previous runs so only currently selected MEMs remain
+file.remove(list.files("plots", pattern = "^MEM\\d+_plot\\.pdf$", full.names = TRUE))
 
 plot_mem <- function(mem_index, coords, mem_matrix, data) {
   df <- data.frame(
@@ -175,54 +173,44 @@ for (mem in sig_mems) {
 ## Composite (broad, moderate, fine) MEM maps
 
 mem_composites <- data.frame(
-  x        = final_coords[, 1],
-  y        = final_coords[, 2],
-  broad    = broad_mems,
-  moderate = moderate_mems,
-  fine     = fine_mems,
-  used     = model_data_unscaled$actran
+  x          = final_coords[, 1],
+  y          = final_coords[, 2],
+  broad_z    = broad_z,
+  moderate_z = moderate_z,
+  fine_z     = fine_z,
+  used       = model_data_unscaled$actran
 )
 
-mem_composites$broad_z    <- broad_z
-mem_composites$moderate_z <- moderate_z
-mem_composites$fine_z     <- fine_z
-
-plot_composite <- function(df, column_name, title) {
+plot_composite <- function(df, column_name) {
   ggplot(df, aes(x = x, y = y)) +
     theme_void() +
     theme(plot.background = element_rect(fill = "transparent", colour = NA)) +
     geom_point(aes(color = .data[[column_name]]), size = 0.4) +
     scale_color_gradient2(low = "#1E88E5", mid = "white", high = "#D81B60",
                           midpoint = 0, limits = c(-3, 3), oob = scales::squish,
-                          name = "MEM score") +
+                          name = "MEM score\n(z)") +
     geom_point(data = subset(df, used == 1),
                shape = 21, fill = NA, color = "black", size = 2, stroke = 0.1) +
     coord_equal()
 }
 
-composite_list <- list(
-  broad    = "Broad-scale MEM",
-  moderate = "Moderate-scale MEM",
-  fine     = "Fine-scale MEM"
-)
-
-for (mem_type in names(composite_list)) {
-  column_name <- paste0(mem_type, "_z")
-
+for (mem_type in c("broad", "moderate", "fine")) {
   filename <- paste0("plots/Composite_MEM_", mem_type, ".pdf")
   pdf(filename, width = 6, height = 4, bg = "transparent")
-  print(plot_composite(mem_composites, column_name, composite_list[[mem_type]]))
-  message("Saved ", filename)
+  print(plot_composite(mem_composites, paste0(mem_type, "_z")))
   dev.off()
+  message("Saved ", filename)
 }
+
+
 
 
 ## Habitat variable maps
 
 plot_hab <- function(var) {
   df <- data.frame(
-    x     = model_data_unscaled[, 3],
-    y     = model_data_unscaled[, 4],
+    x     = model_data_unscaled$x,
+    y     = model_data_unscaled$y,
     value = model_data_unscaled[, var],
     used  = model_data_unscaled$actran
   )
@@ -256,7 +244,7 @@ for (hab in habs) {
 ## Predicted nesting probability plots
 
 # Unified emmeans back-transform function
-get_emm_unscaled <- function(model, var_x, data, indices, scaling_params,
+get_emm_unscaled <- function(model, var_x, data, scaling_params,
                               var_group = NULL, vals_group = NULL, n = 100) {
   mu_x   <- scaling_params[[var_x]]$center
   sd_x   <- scaling_params[[var_x]]$scale
@@ -304,7 +292,7 @@ get_or_interaction <- function(model, var_x, var_group, vals_group, labels_group
   cat(sprintf("%s x %s (%s):\n", label_x, var_group, scale_name))
 
   results <- lapply(seq_along(vals_group), function(i) {
-    row      <- contrasts[i, ]
+    row      <- contrasts[contrasts[[var_group]] == vals_group[i], ]
     OR       <- exp(row$estimate)
     CI_lower <- exp(row$estimate - 1.96 * row$SE)
     CI_upper <- exp(row$estimate + 1.96 * row$SE)
@@ -325,10 +313,10 @@ get_or_interaction <- function(model, var_x, var_group, vals_group, labels_group
 
 # Interaction plot function
 plot_interaction <- function(model, var_x, var_group, vals_group, labels_group,
-                             data, indices, scaling_params,
-                             xlabel, outfile, xlim = NULL, x_breaks = NULL,
-                             x_labels = waiver(), ylim = NULL) {
-  g      <- get_emm_unscaled(model, var_x, data, indices, scaling_params,
+                             data, scaling_params,
+                             xlabel, outfile, xlim = NULL, x_breaks = waiver(),
+                             x_labels = waiver(), ylim = NULL, legend_title = "MEM score") {
+  g      <- get_emm_unscaled(model, var_x, data, scaling_params,
                               var_group, vals_group)
   emm_df <- g$emm
   emm_df$group_label <- factor(emm_df[[var_group]], levels = vals_group, labels = labels_group)
@@ -341,10 +329,10 @@ plot_interaction <- function(model, var_x, var_group, vals_group, labels_group,
   rug_data <- data[data$actran == 1, ]
   rug_data$x_orig <- rug_data[[var_x]] * sd_x + mu_x
 
-  p <- ggplot(emm_df, aes_string(x = var_x, y = "prob",
-                                  color = "group_label", fill = "group_label")) +
+  p <- ggplot(emm_df, aes(x = .data[[var_x]], y = prob,
+                          color = group_label, fill = group_label)) +
     geom_ribbon(aes(ymin = asymp.LCL, ymax = asymp.UCL), alpha = 0.2, color = NA) +
-    geom_line(size = 1.2) +
+    geom_line(linewidth = 1.2) +
     geom_rug(data        = rug_data,
              aes(x       = x_orig),
              inherit.aes = FALSE,
@@ -352,15 +340,15 @@ plot_interaction <- function(model, var_x, var_group, vals_group, labels_group,
              length      = unit(0.03, "npc"),
              alpha       = 0.5,
              color       = "black") +
-    scale_color_manual(values = line_colors, name = "MEM scores") +
-    scale_fill_manual( values = fill_colors, name = "MEM scores") +
+    scale_color_manual(values = line_colors, name = legend_title) +
+    scale_fill_manual( values = fill_colors, name = legend_title) +
     labs(x = xlabel, y = "Predicted probability of nesting") +
     theme_classic(base_size = 14) +
     theme(legend.position = "right",
           legend.title    = element_text(size = 12),
           legend.text     = element_text(size = 11)) +
-    scale_x_continuous(limits = xlim, breaks = x_breaks, labels = x_labels) +
-    coord_cartesian(ylim = ylim)
+    scale_x_continuous(breaks = x_breaks, labels = x_labels) +
+    coord_cartesian(xlim = xlim, ylim = ylim)
 
   ggsave(outfile, p, width = 6, height = 4, dpi = 300)
   return(g$sd)
@@ -369,95 +357,101 @@ plot_interaction <- function(model, var_x, var_group, vals_group, labels_group,
 
 
 ## Interaction plots + OR text, matched to final_model:
-## broad_mems:slope_mean, moderate_mems:aspect_cos, moderate_mems:marsh_mean
+## broad_mems:aspect_cos, broad_mems:slope_mean, moderate_mems:dtm_mean,
+## moderate_mems:aspect_cos, moderate_mems:marsh_mean
 
 broad_range    <- range(selected_scales[km_labels == "broad"])
 moderate_range <- range(selected_scales[km_labels == "moderate"])
 fine_range     <- range(selected_scales[km_labels == "fine"])
 
+# Moderator levels: 10th, 50th, 90th percentiles of the raw composite
+mem_levels <- function(var_group) {
+  raw <- model_data[[var_group]] * scaling_params[[var_group]]$scale +
+    scaling_params[[var_group]]$center
+  as.numeric(quantile(raw, c(0.10, 0.50, 0.90)))
+}
+
+broad_lab    <- paste(round(broad_range[1]),    "to", round(broad_range[2]),    "m")
+moderate_lab <- paste(round(moderate_range[1]), "to", round(moderate_range[2]), "m")
+level_labels <- c("Low", "Median", "High")
+
 interactions <- list(
-  list(var_x        = "slope_mean",
-       var_group    = "broad_mems",
-       vals_group   = c(0.02, 0.05, 0.15),   # raw fitted-probability levels: low/mid/high
-       labels_group = c("Negative", "Average", "Positive"),
-       xlabel       = "Slope (degrees)",
-       units        = "degrees",
-       scale_name   = "broad-scale",
-       scale_range  = paste(round(broad_range[1]), "to", round(broad_range[2]), "m"),
-       fig_label    = "Fig. 3a",
-       xlim         = c(0, 15),
-       x_breaks     = waiver(),
-       x_labels     = waiver(),
-       ylim         = NULL,
-       file         = "plots/interaction_slope_mean.pdf"),
-  list(var_x        = "aspect_cos",
-       var_group    = "moderate_mems",
-       vals_group   = c(0.02, 0.05, 0.15),
-       labels_group = c("Negative", "Average", "Positive"),
-       xlabel       = "Aspect (south -> north component)",
-       units        = "radians",
-       scale_name   = "moderate-scale",
-       scale_range  = paste(round(moderate_range[1]), "to", round(moderate_range[2]), "m"),
-       fig_label    = "Fig. 3b",
-       xlim         = c(-1, -0.5),
-       x_breaks     = waiver(),
-       x_labels     = waiver(),
-       ylim         = NULL,
-       file         = "plots/interaction_aspect_cos.pdf"),
-  list(var_x        = "marsh_mean",
-       var_group    = "moderate_mems",
-       vals_group   = c(0.02, 0.05, 0.15),
-       labels_group = c("Negative", "Average", "Positive"),
-       xlabel       = "Distance to marsh (m)",
-       units        = "m",
-       scale_name   = "moderate-scale",
-       scale_range  = paste(round(moderate_range[1]), "to", round(moderate_range[2]), "m"),
-       fig_label    = "Fig. 3c",
-       xlim         = NULL,
-       x_breaks     = waiver(),
-       x_labels     = waiver(),
-       ylim         = NULL,
-       file         = "plots/interaction_marsh_mean.pdf")
+  list(var_x = "aspect_cos", var_group = "broad_mems",
+       xlabel = "Aspect (south -> north component)", units = "",
+       scale_name = "broad-scale", scale_range = broad_lab,
+       legend_title = "Broad-scale\nMEM score",
+       xlim = NULL,
+       file = "plots/interaction_broad_aspect_cos.pdf"),
+  list(var_x = "slope_mean", var_group = "broad_mems",
+       xlabel = "Slope (degrees)", units = "degrees",
+       scale_name = "broad-scale", scale_range = broad_lab,
+       legend_title = "Broad-scale\nMEM score",
+       xlim = NULL,
+       file = "plots/interaction_broad_slope_mean.pdf"),
+  list(var_x = "dtm_mean", var_group = "moderate_mems",
+       xlabel = "Elevation (m)", units = "m",
+       scale_name = "moderate-scale", scale_range = moderate_lab,
+       legend_title = "Moderate-scale\nMEM score",
+       xlim = NULL,
+       file = "plots/interaction_moderate_dtm_mean.pdf"),
+  list(var_x = "aspect_cos", var_group = "moderate_mems",
+       xlabel = "Aspect (south -> north component)", units = "",
+       scale_name = "moderate-scale", scale_range = moderate_lab,
+       legend_title = "Moderate-scale\nMEM score",
+       xlim = NULL,
+       file = "plots/interaction_moderate_aspect_cos.pdf"),
+  list(var_x = "marsh_mean", var_group = "moderate_mems",
+       xlabel = "Distance to marsh (m)", units = "m",
+       scale_name = "moderate-scale", scale_range = moderate_lab,
+       legend_title = "Moderate-scale\nMEM score",
+       xlim = NULL,
+       file = "plots/interaction_moderate_marsh_mean.pdf")
 )
 
 for (i in interactions) {
-
-  vals_group_scaled <- (i$vals_group - scaling_params[[i$var_group]]$center) /
-                         scaling_params[[i$var_group]]$scale
-
-  sd_val <- plot_interaction(final_model, i$var_x, i$var_group,
-                              vals_group_scaled, i$labels_group,
-                              model_data, final_indices, scaling_params,
-                              i$xlabel, i$file,
-                              xlim     = i$xlim,
-                              x_breaks = i$x_breaks,
-                              x_labels = i$x_labels,
-                              ylim     = i$ylim)
-
+  
+  vals_raw    <- mem_levels(i$var_group)
+  vals_scaled <- (vals_raw - scaling_params[[i$var_group]]$center) /
+    scaling_params[[i$var_group]]$scale
+  
+  cat(sprintf("%s levels (raw fitted probability): %s\n",
+              i$var_group, paste(round(vals_raw, 3), collapse = ", ")))
+  
+  sd_val <- plot_interaction(model          = final_model,
+                             var_x          = i$var_x,
+                             var_group      = i$var_group,
+                             vals_group     = vals_scaled,
+                             labels_group   = level_labels,
+                             data           = model_data,
+                             scaling_params = scaling_params,
+                             xlabel         = i$xlabel,
+                             outfile        = i$file,
+                             xlim           = i$xlim,
+                             legend_title   = i$legend_title)
+  
   get_or_interaction(final_model, i$var_x, i$var_group,
-                     vals_group   = vals_group_scaled[c(1, 3)],
-                     labels_group = i$labels_group[c(1, 3)],
+                     vals_group     = vals_scaled,
+                     labels_group   = level_labels,
                      scaling_params = scaling_params,
-                     label_x = i$xlabel, units_x = i$units,
-                     scale_name = i$scale_name)
+                     label_x        = i$xlabel,
+                     units_x        = i$units,
+                     scale_name     = i$scale_name)
 }
 
-
-
-# Single predictor plot for marsh_mean, broad_mems, fine_mems
+# Single predictor plots (interacting partners held at their means)
 plot_single <- function(model, var_x, data, scaling_params, xlabel, outfile,
-                         xlim = NULL, ylim = NULL, y_breaks = waiver()) {
-  g      <- get_emm_unscaled(model, var_x, data, final_indices, scaling_params)
+                        xlim = NULL, ylim = NULL, y_breaks = waiver(), units = "") {
+  g      <- get_emm_unscaled(model, var_x, data, scaling_params)
   emm_df <- g$emm
-
+  
   mu_x     <- scaling_params[[var_x]]$center
   sd_x     <- scaling_params[[var_x]]$scale
   rug_data <- data[data$actran == 1, ]
   rug_data$x_orig <- rug_data[[var_x]] * sd_x + mu_x
-
-  p <- ggplot(emm_df, aes_string(x = var_x, y = "prob")) +
+  
+  p <- ggplot(emm_df, aes(x = .data[[var_x]], y = prob)) +
     geom_ribbon(aes(ymin = asymp.LCL, ymax = asymp.UCL), alpha = 0.2, fill = "black") +
-    geom_line(size = 1.2, color = "black") +
+    geom_line(linewidth = 1.2, color = "black") +
     geom_rug(data        = rug_data,
              aes(x       = x_orig),
              inherit.aes = FALSE,
@@ -467,25 +461,24 @@ plot_single <- function(model, var_x, data, scaling_params, xlabel, outfile,
              color       = "black") +
     labs(x = xlabel, y = "Predicted probability of nesting") +
     theme_classic(base_size = 14) +
-    scale_x_continuous(limits = xlim) +
-    scale_y_continuous(limits = ylim, breaks = y_breaks)
+    scale_y_continuous(breaks = y_breaks) +
+    coord_cartesian(xlim = xlim, ylim = ylim)
   ggsave(outfile, p, width = 6, height = 4)
-  get_or(model, var_x, g$sd, xlabel)
+  get_or(model, var_x, g$sd, xlabel, units)
 }
-
 plot_single_mem <- function(model, var_x, data, xlabel, outfile,
-                             xlim = NULL, ylim = NULL, y_breaks = waiver()) {
+                            xlim = NULL, ylim = NULL, y_breaks = waiver()) {
   grid_x <- seq(min(data[[var_x]]), max(data[[var_x]]), length.out = 100)
   emm_df <- as.data.frame(emmeans(model, reformulate(var_x), type = "response",
-                                   at = setNames(list(grid_x), var_x)))
-
+                                  at = setNames(list(grid_x), var_x)))
+  
   rug_data <- data[data$actran == 1, ]
-
-  p <- ggplot(emm_df, aes_string(x = var_x, y = "prob")) +
+  
+  p <- ggplot(emm_df, aes(x = .data[[var_x]], y = prob)) +
     geom_ribbon(aes(ymin = asymp.LCL, ymax = asymp.UCL), alpha = 0.2, fill = "black") +
-    geom_line(size = 1.2, color = "black") +
+    geom_line(linewidth = 1.2, color = "black") +
     geom_rug(data        = rug_data,
-             aes_string(x = var_x),
+             aes(x       = .data[[var_x]]),
              inherit.aes = FALSE,
              sides       = "b",
              length      = unit(0.03, "npc"),
@@ -493,36 +486,47 @@ plot_single_mem <- function(model, var_x, data, xlabel, outfile,
              color       = "black") +
     labs(x = xlabel, y = "Predicted probability of nesting") +
     theme_classic(base_size = 14) +
-    scale_x_continuous(limits = xlim) +
-    scale_y_continuous(limits = ylim, breaks = y_breaks)
+    scale_y_continuous(breaks = y_breaks) +
+    coord_cartesian(xlim = xlim, ylim = ylim)
   ggsave(outfile, p, width = 6, height = 4)
-
-  get_or(model, var_x, sd = 1, label = xlabel)  # sd = 1 since var_x is already in SD units
+  
+  get_or(model, var_x, sd = 1, label = xlabel)  # var_x already in SD units
 }
 
 plot_single(final_model, "dtm_mean", model_data, scaling_params,
             "Elevation (m)", "plots/predicted_dtm_mean.pdf",
-            ylim = c(0, NA), y_breaks = waiver())
-plot_single_mem(final_model, "fine_mems", model_data,
-                "Fine-scale MEM score", "plots/predicted_fine_mems.pdf")
+            units = "m")
 plot_single_mem(final_model, "broad_mems", model_data,
-                "Broad-scale MEM score", "plots/predicted_broad_mems.pdf")
+                "Broad-scale MEM score\n(z, fitted probability)",
+                "plots/predicted_broad_mems.pdf")
+plot_single_mem(final_model, "moderate_mems", model_data,
+                "Moderate-scale MEM score\n(z, fitted probability)",
+                "plots/predicted_moderate_mems.pdf")
+plot_single_mem(final_model, "fine_mems", model_data,
+                "Fine-scale MEM score\n(z, fitted probability)",
+                "plots/predicted_fine_mems.pdf")
 
-# save
+
+# Save
+source_rdata <- "gbnerr_mapping_analysis_20261103.rdata"
 
 save(list = c(
   "datum", "dat", "xy_coords", "final_thresh", "final_indices",
   "final_dbmem", "scale_vars", "scaling_params", "rda_full",
-  "rda_selected", "model_data", "model_data_unscaled", "final_model",
+  "rda_selected", "model_data", "model_data_unscaled",
+  "final_model", "main_model",
+  "broad_glm", "moderate_glm", "fine_glm",
   "broad_mems", "fine_mems", "moderate_mems",
   "broad_link", "moderate_link", "fine_link",
   "broad_z", "moderate_z", "fine_z",
   "broad_mem_indices", "moderate_mem_indices", "fine_mem_indices",
   "final_coords", "moran_values", "mem_numbers",
-  "selected_mem_names", "sig_mems", "mem_composites",
+  "selected_mem_names", "selected_mem_nums", "selected_scales", "km_labels",
+  "sig_mems", "mem_composites",
   "broad_range", "moderate_range", "fine_range",
+  "var_labels", "interactions", "mem_levels",
   "plot_mem", "plot_composite", "plot_hab", "plot_single", "plot_single_mem",
-  "get_emm_unscaled", "get_or", "get_or_interaction",
-  "plot_interaction"
+  "get_emm_unscaled", "get_or", "get_or_interaction", "plot_interaction",
+  "run_info", "session_info", "source_rdata"
 ),
-file = "gbnerr_visualization_objects.rdata")
+file = "gbnerr_visualization_objects_20261103.rdata")
