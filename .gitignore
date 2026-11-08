@@ -10,6 +10,7 @@
 *.svg
 *.png
 *.pdf
+*.txt
 
 # R specific
 *.Rhistory
